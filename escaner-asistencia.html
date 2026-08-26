@@ -252,15 +252,15 @@
   let ultimoIdEnviado = null;
   let ultimoTiempoEnviado = 0;
 
+  const html5QrCode = new Html5Qrcode('reader');
+  const configEscaneo = { fps: 10, qrbox: { width: 250, height: 250 } };
+
   if (!CONFIG.WEB_APP_URL || CONFIG.WEB_APP_URL.includes('PEGA_AQUI')) {
     elAviso.style.display = 'block';
     mostrarEstado('error', 'Configura WEB_APP_URL antes de usar el escáner.');
   } else {
     iniciarEscaneo();
   }
-
-  const html5QrCode = new Html5Qrcode('reader');
-  const configEscaneo = { fps: 10, qrbox: { width: 250, height: 250 } };
 
   async function iniciarEscaneo() {
     const idGuardado = localStorage.getItem(CLAVE_CAMARA_GUARDADA);
