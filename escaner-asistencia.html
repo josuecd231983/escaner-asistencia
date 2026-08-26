@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Registro de Asistencia — Escáner QR</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #f2f4f7;
+    --card-bg: #ffffff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --primary: #0e5f6e;
+    --primary-dark: #094752;
+    --ok: #157a45;
+    --ok-bg: #e6f6ec;
+    --err: #b42318;
+    --err-bg: #fdeceb;
+    --idle-bg: #eef1f4;
+    --border: #dde3ea;
+    --radius: 16px;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, "Segoe UI", Roboto, system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px 48px;
+  }
+
+  header {
+    width: 100%;
+    max-width: 480px;
+    text-align: center;
+    margin-bottom: 20px;
+  }
+
+  header h1 {
+    font-size: 1.35rem;
+    margin: 0 0 4px;
+    letter-spacing: -0.01em;
+  }
+
+  header p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+
+  .tarjeta {
+    width: 100%;
+    max-width: 480px;
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    padding: 18px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+
+  #aviso-config {
+    display: none;
+    background: var(--err-bg);
+    color: var(--err);
+    border: 1px solid #f3c6c1;
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 0.85rem;
+    margin-bottom: 16px;
+    line-height: 1.4;
+  }
+
+  .visor {
+    position: relative;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid var(--primary);
+    background: #000;
+  }
+
+  .visor::after {
+    content: "";
+    position: absolute;
+    left: 6%;
+    right: 6%;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, #4fd1c5, transparent);
+    animation: barrido 2.2s ease-in-out infinite;
+    pointer-events: none;
+  }
+
+  @keyframes barrido {
+    0%   { top: 8%; opacity: 0; }
+    10%  { opacity: 1; }
+    50%  { top: 92%; opacity: 1; }
+    90%  { opacity: 1; }
+    100% { top: 8%; opacity: 0; }
+  }
+
+  #reader { width: 100%; }
+
+  .estado {
+    margin-top: 16px;
+    border-radius: 12px;
+    padding: 16px;
+    text-align: center;
+    font-weight: 600;
+    font-size: 1.05rem;
+    background: var(--idle-bg);
+    color: var(--muted);
+    transition: background 0.15s ease, color 0.15s ease;
+    min-height: 1.4em;
+  }
+
+  .estado.procesando { background: var(--idle-bg); color: var(--primary-dark); }
+  .estado.exito       { background: var(--ok-bg); color: var(--ok); }
+  .estado.error       { background: var(--err-bg); color: var(--err); }
+
+  .id-leido {
+    display: block;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.85rem;
+    margin-top: 4px;
+    opacity: 0.85;
+  }
+
+  .registro {
+    margin-top: 18px;
+  }
+
+  .registro h2 {
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--muted);
+    margin: 0 0 8px;
+  }
+
+  .registro ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .registro li {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.85rem;
+    padding: 8px 10px;
+    background: #fafbfc;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  .registro .chip {
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+
+  .chip.ok    { background: var(--ok-bg); color: var(--ok); }
+  .chip.mal   { background: var(--err-bg); color: var(--err); }
+
+  .registro .hora {
+    color: var(--muted);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+</style>
+</head>
+<body>
+
+  <header>
+    <h1>Registro de Asistencia</h1>
+    <p>Escanea el código QR del estudiante frente a la cámara</p>
+  </header>
+
+  <div class="tarjeta">
+
+    <div id="aviso-config">
+      ⚠️ Falta configurar <code>WEB_APP_URL</code> en este archivo con la
+      URL de tu implementación de Apps Script (termina en <code>/exec</code>).
+    </div>
+
+    <div class="visor">
+      <div id="reader"></div>
+    </div>
+
+    <div id="estado" class="estado">Iniciando cámara…</div>
+
+    <div class="registro">
+      <h2>Últimos escaneos</h2>
+      <ul id="lista-log"></ul>
+    </div>
+
+  </div>
+
+<script>
+  // ───────────────────────── CONFIGURACIÓN ─────────────────────────
+  const CONFIG = {
+    // Pega aquí la URL /exec que obtienes al implementar Codigo.gs
+    // como aplicación web.
+    WEB_APP_URL: 'https://script.google.com/macros/s/AKfycbw35kohPq9wy6G3rG6kxkS3qHute15St65tpw5enZby8nScLECPUdVUfKtWn6cPRGev/exec',
+    // Segundos que la cámara queda en pausa después de cada lectura,
+    // para evitar registrar el mismo QR varias veces seguidas.
+    PAUSA_SEGUNDOS: 2.5
+  };
+
+  const elEstado   = document.getElementById('estado');
+  const elLista    = document.getElementById('lista-log');
+  const elAviso    = document.getElementById('aviso-config');
+
+  let ultimoIdEnviado = null;
+  let ultimoTiempoEnviado = 0;
+
+  if (!CONFIG.WEB_APP_URL || CONFIG.WEB_APP_URL.includes('PEGA_AQUI')) {
+    elAviso.style.display = 'block';
+    mostrarEstado('error', 'Configura WEB_APP_URL antes de usar el escáner.');
+  } else {
+    iniciarEscaneo();
+  }
+
+  const html5QrCode = new Html5Qrcode('reader');
+  const configEscaneo = { fps: 10, qrbox: { width: 250, height: 250 } };
+
+  async function iniciarEscaneo() {
+    try {
+      await html5QrCode.start(
+        { facingMode: 'environment' },
+        configEscaneo,
+        onLecturaExitosa
+      );
+      mostrarEstado('idle', 'Esperando código QR…');
+    } catch (err) {
+      try {
+        const camaras = await Html5Qrcode.getCameras();
+        if (!camaras || camaras.length === 0) throw new Error('Sin cámaras disponibles.');
+        const camaraId = camaras[camaras.length - 1].id;
+        await html5QrCode.start(camaraId, configEscaneo, onLecturaExitosa);
+        mostrarEstado('idle', 'Esperando código QR…');
+      } catch (err2) {
+        mostrarEstado('error', 'No se pudo acceder a la cámara: ' + err2.message);
+      }
+    }
+  }
+
+  function onLecturaExitosa(idAlumno) {
+    idAlumno = idAlumno.trim();
+
+    // Antiduplicado inmediato en el cliente (mismo QR frente a la cámara)
+    const ahora = Date.now();
+    if (idAlumno === ultimoIdEnviado && ahora - ultimoTiempoEnviado < 4000) {
+      return;
+    }
+
+    html5QrCode.pause(true);
+    enviarAsistencia(idAlumno);
+  }
+
+  async function enviarAsistencia(idAlumno) {
+    mostrarEstado('procesando', 'Enviando ID…', idAlumno);
+
+    try {
+      const resp = await fetch(CONFIG.WEB_APP_URL, {
+        method: 'POST',
+        // text/plain evita que el navegador dispare una petición de
+        // preflight (OPTIONS), que Apps Script no maneja por defecto.
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ idAlumno })
+      });
+      const data = await resp.json();
+
+      if (data.ok) {
+        sonido(true);
+        mostrarEstado('exito', 'Asistencia registrada ✅', data.idAlumno);
+        agregarLog(data.idAlumno, 'Registrado', 'ok', data.hora);
+      } else {
+        sonido(false);
+        mostrarEstado('error', data.mensaje || 'No se pudo registrar.', idAlumno);
+        agregarLog(idAlumno, data.duplicado ? 'Duplicado' : 'Rechazado', 'mal', '');
+      }
+    } catch (errLectura) {
+      // Si el navegador bloquea la LECTURA de la respuesta por CORS,
+      // se reintenta en modo "no-cors": el envío sí llega al servidor,
+      // solo no podemos confirmar el resultado desde el navegador.
+      try {
+        await fetch(CONFIG.WEB_APP_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ idAlumno })
+        });
+        sonido(true);
+        mostrarEstado('exito', 'Enviado (sin confirmación)', idAlumno);
+        agregarLog(idAlumno, 'Enviado', 'ok', '');
+      } catch (errRed) {
+        sonido(false);
+        mostrarEstado('error', 'Sin conexión con el servidor.', idAlumno);
+        agregarLog(idAlumno, 'Error de red', 'mal', '');
+      }
+    } finally {
+      ultimoIdEnviado = idAlumno;
+      ultimoTiempoEnviado = Date.now();
+      setTimeout(() => {
+        html5QrCode.resume();
+        mostrarEstado('idle', 'Esperando código QR…');
+      }, CONFIG.PAUSA_SEGUNDOS * 1000);
+    }
+  }
+
+  function mostrarEstado(tipo, texto, idAlumno) {
+    elEstado.className = 'estado ' + tipo;
+    elEstado.innerHTML = texto + (idAlumno ? '<span class="id-leido">' + idAlumno + '</span>' : '');
+  }
+
+  function agregarLog(idAlumno, etiqueta, clase, hora) {
+    const li = document.createElement('li');
+    li.innerHTML =
+      '<span>' + idAlumno + '</span>' +
+      '<span class="chip ' + clase + '">' + etiqueta + '</span>' +
+      '<span class="hora">' + (hora || new Date().toLocaleTimeString('es-MX')) + '</span>';
+    elLista.prepend(li);
+    while (elLista.children.length > 5) {
+      elLista.removeChild(elLista.lastChild);
+    }
+  }
+
+  function sonido(exito) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = exito ? 880 : 220;
+      gain.gain.setValueAtTime(0.15, ctx.currentTime);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.15);
+    } catch (e) { /* audio no disponible, no es crítico */ }
+  }
+</script>
+</body>
+</html>
