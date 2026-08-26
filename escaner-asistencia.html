@@ -77,6 +77,25 @@
     line-height: 1.4;
   }
 
+  .selector-camara {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+
+  .selector-camara select {
+    flex: 1;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--ink);
+    font-size: 0.85rem;
+  }
+
   .visor {
     position: relative;
     border-radius: 12px;
@@ -193,6 +212,11 @@
       URL de tu implementación de Apps Script (termina en <code>/exec</code>).
     </div>
 
+    <div class="selector-camara" id="selector-camara">
+      <label for="selectorCamara">Cámara:</label>
+      <select id="selectorCamara"></select>
+    </div>
+
     <div class="visor">
       <div id="reader"></div>
     </div>
@@ -217,9 +241,13 @@
     PAUSA_SEGUNDOS: 2.5
   };
 
-  const elEstado   = document.getElementById('estado');
-  const elLista    = document.getElementById('lista-log');
-  const elAviso    = document.getElementById('aviso-config');
+  const elEstado          = document.getElementById('estado');
+  const elLista           = document.getElementById('lista-log');
+  const elAviso           = document.getElementById('aviso-config');
+  const elSelectorCamara  = document.getElementById('selectorCamara');
+  const elBloqueSelector  = document.getElementById('selector-camara');
+
+  const CLAVE_CAMARA_GUARDADA = 'escanerAsistencia_camaraId';
 
   let ultimoIdEnviado = null;
   let ultimoTiempoEnviado = 0;
@@ -235,25 +263,62 @@
   const configEscaneo = { fps: 10, qrbox: { width: 250, height: 250 } };
 
   async function iniciarEscaneo() {
+    const idGuardado = localStorage.getItem(CLAVE_CAMARA_GUARDADA);
+
     try {
-      await html5QrCode.start(
-        { facingMode: 'environment' },
-        configEscaneo,
-        onLecturaExitosa
-      );
+      if (idGuardado) {
+        await html5QrCode.start(idGuardado, configEscaneo, onLecturaExitosa);
+      } else {
+        await html5QrCode.start({ facingMode: 'environment' }, configEscaneo, onLecturaExitosa);
+      }
       mostrarEstado('idle', 'Esperando código QR…');
     } catch (err) {
       try {
-        const camaras = await Html5Qrcode.getCameras();
-        if (!camaras || camaras.length === 0) throw new Error('Sin cámaras disponibles.');
-        const camaraId = camaras[camaras.length - 1].id;
-        await html5QrCode.start(camaraId, configEscaneo, onLecturaExitosa);
+        await html5QrCode.start({ facingMode: 'environment' }, configEscaneo, onLecturaExitosa);
         mostrarEstado('idle', 'Esperando código QR…');
       } catch (err2) {
         mostrarEstado('error', 'No se pudo acceder a la cámara: ' + err2.message);
+        return;
       }
     }
+
+    cargarListaCamaras();
   }
+
+  async function cargarListaCamaras() {
+    try {
+      const camaras = await Html5Qrcode.getCameras();
+      if (!camaras || camaras.length <= 1) return; // nada que elegir
+
+      elSelectorCamara.innerHTML = '';
+      camaras.forEach(function (cam, i) {
+        const opcion = document.createElement('option');
+        opcion.value = cam.id;
+        opcion.textContent = cam.label || ('Cámara ' + (i + 1));
+        elSelectorCamara.appendChild(opcion);
+      });
+
+      const idGuardado = localStorage.getItem(CLAVE_CAMARA_GUARDADA);
+      if (idGuardado) elSelectorCamara.value = idGuardado;
+
+      elBloqueSelector.style.display = 'flex';
+    } catch (e) {
+      // No se pudo listar cámaras; se mantiene la que ya quedó activa.
+    }
+  }
+
+  elSelectorCamara.addEventListener('change', async function () {
+    const nuevoId = elSelectorCamara.value;
+    localStorage.setItem(CLAVE_CAMARA_GUARDADA, nuevoId);
+    mostrarEstado('procesando', 'Cambiando de cámara…');
+    try {
+      await html5QrCode.stop();
+      await html5QrCode.start(nuevoId, configEscaneo, onLecturaExitosa);
+      mostrarEstado('idle', 'Esperando código QR…');
+    } catch (e) {
+      mostrarEstado('error', 'No se pudo cambiar de cámara: ' + e.message);
+    }
+  });
 
   function onLecturaExitosa(idAlumno) {
     idAlumno = idAlumno.trim();
